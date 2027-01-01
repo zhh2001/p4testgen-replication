@@ -113,6 +113,50 @@ def family_effects(programs):
         yield result
 
 
+def version_changes(programs, pairs):
+    """Compare strategy differences on the seeds usable in both input versions."""
+    index = {(p["file"], p["checkpoint"]): p for p in programs}
+    blocks = defaultdict(dict)
+    for row in pairs:
+        blocks[row["file"], row["checkpoint"]][row["seed"]] = row
+
+    for (file, point), revision in index.items():
+        if not file.startswith("revision/"):
+            continue
+        original = "reference/" + file.removeprefix("revision/")
+        reference = index[original, point]
+        if reference["family"] != revision["family"]:
+            raise ValueError(f"Version pair spans distinct families: {file}")
+        before, after = blocks[original, point], blocks[file, point]
+        common = before.keys() & after.keys()
+        for baseline in ("random", "dfs"):
+            old = paired_difference(before, common, baseline)
+            new = paired_difference(after, common, baseline)
+            yield {
+                "family": revision["family"],
+                "reference": original,
+                "revision": file,
+                "checkpoint": point,
+                "baseline": baseline,
+                "reference_total": reference["total"],
+                "revision_total": revision["total"],
+                "common_seeds": len(common),
+                "reference_delta_pp": old,
+                "revision_delta_pp": new,
+                "change_pp": new - old if common else None,
+            }
+
+
+def paired_difference(blocks, seeds, baseline):
+    if not seeds:
+        return None
+    rows = (blocks[seed] for seed in seeds)
+    return mean(
+        Fraction(100 * (row["greedy_covered"] - row[baseline + "_covered"]), row["total"])
+        for row in rows
+    )
+
+
 def interval(values):
     if len(values) < 20 or len(set(values)) < 2:
         return None, None
@@ -191,6 +235,8 @@ def analyze(folders):
         results["contrasts"] = list(contrasts(programs))
     if batches == set(COMPILER_BATCHES):
         results["family_effects"] = list(family_effects(programs))
+    if batches == {"versions"}:
+        results["version_changes"] = list(version_changes(programs, pairs))
     return results
 
 

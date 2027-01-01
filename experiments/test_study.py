@@ -234,6 +234,35 @@ class ContrastTests(unittest.TestCase):
         self.assertIsNone(b["random_delta_pp"])
         self.assertIsNone(b["available_random_delta_pp"])
 
+    def test_version_changes_match_seeds_and_scale_by_each_denominator(self):
+        old = {"file": "reference/a.p4", "family": "a", "checkpoint": "tests_10", "total": 3}
+        new = old | {"file": "revision/a.p4", "total": 7}
+        single = old | {"file": "reference/b.p4", "family": "b"}
+        pairs = [
+            old | {"seed": 1, "greedy_covered": 2, "random_covered": 1, "dfs_covered": 2},
+            old | {"seed": 2, "greedy_covered": 3, "random_covered": 0, "dfs_covered": 1},
+            new | {"seed": 3, "greedy_covered": 7, "random_covered": 0, "dfs_covered": 1},
+            new | {"seed": 1, "greedy_covered": 4, "random_covered": 5, "dfs_covered": 2},
+        ]
+        random, dfs = analyze.version_changes([old, new, single], pairs)
+        self.assertEqual(random["common_seeds"], 1)
+        self.assertEqual(random["reference_delta_pp"], Fraction(100, 3))
+        self.assertEqual(random["revision_delta_pp"], Fraction(-100, 7))
+        self.assertEqual(random["change_pp"], Fraction(-1000, 21))
+        self.assertEqual(dfs["change_pp"], Fraction(200, 7))
+
+        for row in analyze.version_changes([old, new], pairs[:-1]):
+            self.assertEqual(row["common_seeds"], 0)
+            self.assertIsNone(row["reference_delta_pp"])
+            self.assertIsNone(row["revision_delta_pp"])
+            self.assertIsNone(row["change_pp"])
+
+    def test_version_changes_reject_unrelated_programs(self):
+        old = {"file": "reference/a.p4", "family": "a", "checkpoint": "cap", "total": 5}
+        new = old | {"file": "revision/a.p4", "family": "b"}
+        with self.assertRaisesRegex(ValueError, "distinct families"):
+            list(analyze.version_changes([old, new], []))
+
     def test_reproducible_family_resampling(self):
         self.assertEqual(analyze.interval([2] * 21), (None, None))
         bounds = analyze.interval(range(20))

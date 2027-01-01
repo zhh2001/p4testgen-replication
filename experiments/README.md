@@ -10,14 +10,22 @@ rules and contrasts. From the study root, without installing P4Testgen, run
 
 ```sh
 python3 -m experiments.analyze results/compiler-* --output build/analysis
-python3 -m experiments.analyze results/tutorial --output build/tutorial
+for batch in tutorial versions linked; do
+  python3 -m experiments.analyze "results/$batch" --output "build/$batch"
+done
 ```
 
-The compiler batches contain 518 inputs and 15,540 scheduled runs. The
-tutorial batch has 12 inputs and 360 runs. The verifier reads each package's
-`SHA256SUMS` and reconstructs its assignments. It checks the protocol and
-catalog digests, effective seeds, exit states, trace ordering, exact node
-counts and agreement with the run summaries. Each package contains run
+| Population | Inputs | Runs | Output directory |
+| --- | ---: | ---: | --- |
+| Compiler samples | 518 | 15,540 | `build/analysis` |
+| Tutorial exercises | 12 | 360 | `build/tutorial` |
+| Historical inputs and revisions | 5 | 150 | `build/versions` |
+| Related samples | 11 | 330 | `build/linked` |
+
+The verifier checks each package against `SHA256SUMS` and reconstructs
+the assignments. It checks the protocol and catalog digests, effective
+seeds, exit states, trace ordering, exact node counts and agreement
+with the run summaries. Each package contains run
 records, a compressed coverage trace, settings and warning counts by trial.
 The trial number is local to a batch. The categories in `diagnostics.csv`
 distinguish incomplete parser exception handling, unsupported default action
@@ -30,6 +38,7 @@ overrides, unused declarations and other warnings.
 | `programs.csv` | Matched seed counts, full coverage counts, mean percentages and paired differences |
 | `family_effects.csv` | Scheduled and retained programs, coverage percentages and differences by compiler family |
 | `contrasts.csv` | Greedy minus baseline in percentage points, including sensitivity estimates |
+| `version_changes.csv` | Within-program strategy differences at both revisions and the change between them |
 
 The labels `random_delta_pp` and `dfs_delta_pp` name the subtracted strategy.
 `cap` is the joint endpoint at 1,000 attempts or 60 seconds. Each block
@@ -61,6 +70,45 @@ features, six without a generated test and three with tool errors.
 Even a successful exit can carry warnings. Of the 14,100 retained runs,
 12,390 warned about incomplete parser exception handling. Coverage refers
 to the generator's node counts. The tests were not replayed on a switch.
+
+### Compare input versions
+
+The `versions` batch uses the same generator and headers for both
+[input revisions](../benchmarks/README.md#input-selection). DASH and
+Middleblock each have a historical and a revised program. UP4 is identical
+at the two revisions and appears once per checkpoint in `programs.csv`.
+
+In `version_changes.csv`, select a checkpoint and a baseline. For each
+project, `common_seeds` counts seeds with usable runs for all three
+strategies in both versions. Each version uses its own coverable node
+count. The two `delta_pp` columns give the mean greedy-minus-baseline
+differences over these shared seeds. Subtract the historical difference
+from the revised one to obtain `change_pp`. An empty estimate indicates
+no shared seed. These comparisons describe two specific changes to the
+inputs. The tool build and the time limit differ from the archived study.
+
+At `tests_10` against `random`, expect ten common seeds for both projects.
+DASH goes from +28.798 to +31.078 percentage points. Middleblock goes
+from +11.200 to −0.035. At `tests_100`, the revised Middleblock difference
+is +19.792. Use `pairs.csv` to check the actual test counts. At `seconds_1`,
+90 of the 150 runs had yet to report a test, so their coverage at that
+checkpoint is zero. All 35 timeouts produced usable tests before the deadline.
+
+### Inspect related samples
+
+The `linked` batch contains eight samples grouped with the tutorials, two
+with PINS and one with DASH. Inspect each file in `programs.csv` alongside
+its outcomes in `statuses.csv`. Family membership alone does not identify
+a pair of revisions. Keep these samples separate from the compiler estimate.
+
+Ten programs have all ten paired seeds. All 30 runs of
+`sample/metrics/metrics_test_4.p4` stopped with an unsupported enum width
+before producing a test. Its coverage cells are blank. The 36 timeouts on
+the DASH and PINS Fabric samples retain their completed tests.
+
+Across `versions` and `linked`, 390 of the 450 usable runs reported
+incomplete parser exception handling. Count the trials marked
+`partial_parser_exception_handler` in each package's `diagnostics.csv`.
 
 ## Rerun a measured batch
 

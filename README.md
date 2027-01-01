@@ -8,10 +8,13 @@ compare under a fixed budget? This study builds on
 
 ```sh
 python3 -m experiments.analyze results/compiler-* --output build/analysis
-python3 -m experiments.analyze results/tutorial --output build/tutorial
+for batch in tutorial versions linked; do
+  python3 -m experiments.analyze "results/$batch" --output "build/$batch"
+done
 ```
 
-Expect 15,540 compiler runs and 360 tutorial runs. See
+Expect 15,540 compiler runs, 360 tutorial runs, 150 version runs and
+330 runs on related samples. See
 [measurements and analysis](experiments/README.md) for outputs and reruns.
 
 ## Check the generator
