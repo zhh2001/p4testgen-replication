@@ -3,7 +3,7 @@
 ## Build P4Testgen
 
 Use a fresh P4C clone with the [upstream build dependencies](https://github.com/p4lang/p4c/blob/8b6de3c579e717ee278c38041b868e9ef2345f5f/README.md#dependencies).
-From the study root, after cloning as described in the [quick start](../README.md#check-the-setup), run
+From the study root, after cloning as described in the [quick start](../README.md#check-the-generator), run
 
 ```sh
 git -C build/sources/p4c checkout --detach 8b6de3c579e717ee278c38041b868e9ef2345f5f
@@ -18,6 +18,15 @@ The reference build uses P4C 1.2.5.10 and its bundled Z3 4.13.3. Use
 the executable's SHA-256 digest in `binary.sha256`.
 
 ## Input selection
+
+With existing P4C and tutorial clones, skip the downloads in the
+[setup](../README.md#check-the-generator) and pass their parent directory
+to `python3 benchmarks/prepare.py --sources`. Preparation reads pinned Git
+objects without changing either working tree. The upstream repositories
+provide [P4C](https://github.com/p4lang/p4c/blob/8b6de3c579e717ee278c38041b868e9ef2345f5f/LICENSE)
+and [tutorial](https://github.com/p4lang/tutorials/blob/134fcfa1c9e40eccdc6ae8f835084273902e29de/LICENSE)
+license files. Both use Apache 2.0 at the pinned revisions. Retain any
+file-specific notices when redistributing inputs.
 
 | Group | Inputs | Source |
 | --- | ---: | --- |
@@ -38,6 +47,30 @@ digests. `excluded.csv` records each rejected candidate and any duplicate's
 retained path. The check verifies all three catalogs and every selected file.
 If a digest differs, recreate the corpus in a fresh directory with `--output`
 and pass that directory to the check with `--corpus`.
+
+## Verify program families
+
+```sh
+python3 -m benchmarks.families
+```
+
+This recomputes [families.csv](families.csv) from the verified corpus.
+Expect 546 inputs in 244 groups. Each file has a distinct token sequence
+after stripping comments and whitespace. Near matches remain in the study.
+
+1. Group by project, named suite, issue ID or normalized variant name.
+   The [name rules](families.py) combine numbered variants and account for
+   architecture suffixes. The tutorial exercises share one suite.
+2. Form sets of consecutive seven-token windows. Preserve quoted strings
+   and remove windows occurring in more than 10% of inputs. For each pair
+   with at least 20 windows per input, link the names when the intersection
+   covers at least 80% of the union. Also link pairs with at least 100
+   windows per input when the intersection covers at least 80% of the
+   smaller set.
+3. Take connected components, including links across repositories.
+   Each component carries a project name when available, otherwise its
+   lexicographically first name. These labels indicate potential dependence,
+   without claiming a verified derivation history.
 
 ## Check all inputs
 

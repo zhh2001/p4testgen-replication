@@ -1,7 +1,64 @@
 # Path selection measurements
 
-Run the commands from the study root with Python 3.11 or newer. Each command
-writes to a new directory. Use `--output` to keep separate runs.
+Run the commands from the study root with Python 3.11 or newer. Use a fresh
+output directory for each run.
+
+## Verify a measured batch
+
+Read the [fixed-budget protocol](protocol.md) for the population, stopping
+rules and contrasts. To check the recorded tutorial batch without P4Testgen,
+run
+
+```sh
+(cd results/tutorial && sha256sum --check SHA256SUMS)
+python3 -m experiments.analyze results/tutorial --output build/analysis
+```
+
+The verifier reconstructs all 360 assignments. It checks the protocol and
+catalog digests, effective seeds, exit states, trace ordering, exact node
+counts and agreement with the run summaries. The package contains run
+records, a compressed coverage trace, settings and warning counts by trial.
+The trial number is local to a batch. The categories in `diagnostics.csv`
+distinguish incomplete parser exception handling, unsupported default action
+overrides, unused declarations and other warnings.
+
+| Output | Contents |
+| --- | --- |
+| `statuses.csv` | Counts of all outcomes by program, strategy and validation issue |
+| `pairs.csv` | Test and node counts for each usable three-strategy block at each checkpoint |
+| `programs.csv` | Matched seed counts, full coverage counts, mean percentages and paired differences |
+| `contrasts.csv` | Greedy minus baseline in percentage points, including sensitivity estimates |
+
+The labels `random_delta_pp` and `dfs_delta_pp` name the subtracted strategy.
+`cap` is the joint endpoint at 1,000 attempts or 60 seconds. The tutorial
+suite contributes one family, so its interval columns are blank. Versions,
+linked inputs and partial compiler cohorts receive no pooled contrasts.
+For the complete compiler analysis, pass all twelve compiler directories
+to the same invocation of `experiments.analyze`.
+
+## Rerun a measured batch
+
+Use the [generator setup](../benchmarks/README.md) and Linux `prlimit`.
+After preparing the corpus, run
+
+```sh
+python3 -m benchmarks.families
+python3 -m experiments.study --batch tutorial
+python3 -m experiments.analyze build/study/tutorial --output build/reanalysis
+```
+
+Replace `tutorial` with a [batch name](protocol.md#population-and-units) to
+select another group. Keep timings from different builds separate. The
+runner stores the complete order first and flushes each trial to disk.
+Exit code 1 after the outcome summary signals failures or inconsistent
+coverage measurements. Retain the failing rows in the analysis. The
+verifier rejects interrupted batches with missing rows.
+
+To create a compact copy of a completed batch, run
+`python3 -m experiments.pack build/study/tutorial --output build/package`.
+This checks the trial records and warning counts and omits raw diagnostic
+text. The [pilot output guide](#reading-the-pilot-output) describes the
+shared measurements and clock.
 
 ## Recompute the archived results
 

@@ -1,0 +1,16 @@
+{
+  "study": "budget-v1",
+  "batch": "tutorial",
+  "order_seed": "budget-v1/tutorial",
+  "max_tests": 1000,
+  "seconds": 60,
+  "address_space_mib": 3072,
+  "protocol_sha256": "89744c6295fa0ec0309bbd49718702832715bb600913c87322f618b6af5feb3a",
+  "families_sha256": "3a1795039517bde4646f7026727dc3b77f7080297f8c225e2f44480d5c60eda1",
+  "manifest_sha256": "e4e626fe14dd291078e97689b3c9244c4d9750ed8858b6b0642f9a0514a04768",
+  "p4testgen_sha256": "bdb641fcecafb31ec29f5b2bf7ba871b5d8f522b8e7de269de5b5cc97cad7084",
+  "python": "3.12.3",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-13500H",
+  "memory": "8130756 kB"
+}

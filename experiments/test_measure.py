@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.check import STRATEGIES
-from experiments import archive_seeds, measure, pilot
+from experiments import archive_seeds, measure, pilot, runner
 
 
 class MeasurementTests(unittest.TestCase):
@@ -112,7 +112,7 @@ class MeasurementTests(unittest.TestCase):
                 for total in (4, 5, 4)
             ]
             with (
-                patch.object(pilot, "measure", side_effect=results),
+                patch.object(runner, "measure", side_effect=results),
                 redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(pilot.run(args, binary, {program: {}}), 1)
