@@ -3,6 +3,9 @@
 Run the commands from the study root with Python 3.11 or newer. Use a fresh
 output directory for each run.
 
+The [extension protocol](extension.md) gives separate schedules for
+external projects and the DASH address space comparison.
+
 ## Verify the recorded measurements
 
 Read the [fixed-budget protocol](protocol.md) for the population, stopping

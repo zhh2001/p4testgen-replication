@@ -1,5 +1,8 @@
 # Benchmark inputs and checks
 
+The [external project corpus](external.md) uses this input catalog to
+check for overlap before testing programs from other repositories.
+
 ## Build P4Testgen
 
 Use a fresh P4C clone with the [upstream build dependencies](https://github.com/p4lang/p4c/blob/8b6de3c579e717ee278c38041b868e9ef2345f5f/README.md#dependencies).
