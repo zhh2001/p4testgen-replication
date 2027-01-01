@@ -6,8 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-import check
-import prepare
+from benchmarks import check, prepare
 
 
 class SelectionTests(unittest.TestCase):

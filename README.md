@@ -24,5 +24,5 @@ Expect 546 distinct inputs and nine successful generation checks in
 `build/check/checks.csv`. This check generates one test per program and
 strategy on the three reference inputs. It requires no switch or controller.
 
-See [Benchmark inputs and checks](benchmarks/README.md) for selection rules,
-the full compatibility check and how to interpret its output.
+See [benchmark selection and checks](benchmarks/README.md) or
+[recompute the archived results and run the pilot](experiments/README.md).

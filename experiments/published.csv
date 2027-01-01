@@ -1,0 +1,13 @@
+program,strategy,tests,elapsed_s,seconds_per_test
+pins_middleblock,DEPTH_FIRST,25105,1321.4,~0.05
+pins_middleblock,RANDOM_BACKTRACK,956,80.92,~0.08
+pins_middleblock,GREEDY_STATEMENT_SEARCH,86,11.41,~0.17
+up4,DEPTH_FIRST,12932,726.34,~0.06
+up4,RANDOM_BACKTRACK,2463,169.3,~0.07
+up4,GREEDY_STATEMENT_SEARCH,3581,242.6,~0.06
+tna_simple_switch,DEPTH_FIRST,*,*,~0.07
+tna_simple_switch,RANDOM_BACKTRACK,*,*,~0.09
+tna_simple_switch,GREEDY_STATEMENT_SEARCH,4612,555.24,~0.12
+dash-pipeline-pna,DEPTH_FIRST,*,*,~0.06
+dash-pipeline-pna,RANDOM_BACKTRACK,*,*,~0.13
+dash-pipeline-pna,GREEDY_STATEMENT_SEARCH,63,21.86,~0.41

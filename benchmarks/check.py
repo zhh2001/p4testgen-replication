@@ -64,19 +64,27 @@ def inspect_output(log, output):
     return "generated", covered, total
 
 
+def generation_command(binary, row, strategy, seed, max_tests, output):
+    return [
+        binary, "--target", row["target"], "--arch", row["arch"],
+        "--test-backend", "PTF", "--max-tests", str(max_tests), "--seed", str(seed),
+        "--track-coverage", "STATEMENTS", "--stop-metric", "MAX_NODE_COVERAGE",
+        "--path-selection", strategy, "--out-dir", output, "-Ip4include", row["file"],
+    ]
+
+
+def generation_env():
+    env = dict(os.environ, LC_ALL="C")
+    env.pop("P4C_16_INCLUDE_PATH", None)
+    return env
+
+
 def probe(binary, root, row, strategy):
     with TemporaryDirectory() as tmp:
-        command = [
-            binary, "--target", row["target"], "--arch", row["arch"],
-            "--test-backend", "PTF", "--max-tests", "1", "--seed", str(SEED),
-            "--track-coverage", "STATEMENTS", "--stop-metric", "MAX_NODE_COVERAGE",
-            "--path-selection", strategy, "--out-dir", tmp, "-Ip4include", row["file"],
-        ]
-        env = dict(os.environ, LC_ALL="C")
-        env.pop("P4C_16_INCLUDE_PATH", None)
+        command = generation_command(binary, row, strategy, SEED, 1, tmp)
         try:
             run = subprocess.run(
-                command, cwd=root, env=env, timeout=TIMEOUT,
+                command, cwd=root, env=generation_env(), timeout=TIMEOUT,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             )
         except subprocess.TimeoutExpired as exc:
