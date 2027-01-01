@@ -5,15 +5,36 @@ import gzip
 import json
 
 from benchmarks import families
+from benchmarks.check import digest
 
 from .measure import Report
 from .study import TEST_LIMIT, TIME_LIMIT, batches, design
 
 USABLE = {"full", "test_limit", "stopped", "timeout"}
 OTHER = {"no_nodes", "no_test", "invalid_output", "tool_error", "memory_error", "unsupported"}
+PACKAGE_FILES = ("coverage.csv.gz", "diagnostics.csv", "runs.csv", "settings.json")
+
+
+def verify_package(folder):
+    """Check the four exported files. Local runs have no checksum manifest."""
+    sums = folder / "SHA256SUMS"
+    if not sums.exists():
+        if (folder / "coverage.csv.gz").exists():
+            raise ValueError(f"{folder}: missing SHA256SUMS for compressed measurements")
+        return
+    expected = {}
+    for line in sums.read_text().splitlines():
+        checksum, name = line.split()
+        if name not in PACKAGE_FILES or name in expected:
+            raise ValueError(f"Unexpected checksum entry: {name}")
+        expected[name] = checksum
+    for name in PACKAGE_FILES:
+        if name not in expected or digest(folder / name) != expected[name]:
+            raise ValueError(f"{folder}: missing or incorrect checksum for {name}")
 
 
 def checked_design(folder):
+    verify_package(folder)
     settings = json.loads((folder / "settings.json").read_text())
     batch = settings["batch"]
     programs = batches(families.frozen())[batch]

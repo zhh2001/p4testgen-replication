@@ -86,6 +86,33 @@ def family_means(rows, key):
     return [mean(groups[name]) for name in sorted(groups)]
 
 
+def family_effects(programs):
+    """Expose the program sets and family means behind the compiler contrasts."""
+    groups = defaultdict(list)
+    for program in programs:
+        groups[program["family"], program["checkpoint"]].append(program)
+    seeds = len(archive_seeds())
+    for (family, checkpoint), rows in sorted(groups.items()):
+        complete = [p for p in rows if p["paired_seeds"] == seeds]
+        available = [p for p in rows if p["paired_seeds"]]
+        result = {
+            "family": family,
+            "checkpoint": checkpoint,
+            "scheduled_inputs": len(rows),
+            "complete_inputs": len(complete),
+            "available_inputs": len(available),
+            "paired_blocks": sum(p["paired_seeds"] for p in rows),
+        }
+        for label in LABELS.values():
+            key = label + "_pct"
+            result[key] = mean(p[key] for p in complete) if complete else None
+        for baseline in ("random", "dfs"):
+            key = baseline + "_delta_pp"
+            result[key] = mean(p[key] for p in complete) if complete else None
+            result["available_" + key] = mean(p[key] for p in available) if available else None
+        yield result
+
+
 def interval(values):
     if len(values) < 20 or len(set(values)) < 2:
         return None, None
@@ -162,6 +189,8 @@ def analyze(folders):
     }
     if batches == {"tutorial"} or batches == set(COMPILER_BATCHES):
         results["contrasts"] = list(contrasts(programs))
+    if batches == set(COMPILER_BATCHES):
+        results["family_effects"] = list(family_effects(programs))
     return results
 
 

@@ -4,14 +4,15 @@ How do depth-first search, random backtracking and coverage-guided search
 compare under a fixed budget? This study builds on
 [P4Testgen (SIGCOMM 2023)](https://doi.org/10.1145/3603269.3604834).
 
-## Verify the tutorial measurements with Python 3.11+
+## Recompute the results with Python 3.11+
 
 ```sh
-python3 -m experiments.analyze results/tutorial --output build/analysis
+python3 -m experiments.analyze results/compiler-* --output build/analysis
+python3 -m experiments.analyze results/tutorial --output build/tutorial
 ```
 
-Expect 360 runs in 120 matched blocks, each measured at five checkpoints.
-See [measurements and analysis](experiments/README.md) for rerun instructions.
+Expect 15,540 compiler runs and 360 tutorial runs. See
+[measurements and analysis](experiments/README.md) for outputs and reruns.
 
 ## Check the generator
 

@@ -6,7 +6,7 @@ from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from benchmarks.check import STRATEGIES
+from benchmarks.check import STRATEGIES, digest
 from benchmarks.families import frozen
 
 from . import analyze, archive_seeds, pack, records, study
@@ -52,6 +52,30 @@ class AssignmentTests(unittest.TestCase):
             (folder / "settings.json").write_text(json.dumps(settings))
             with self.assertRaisesRegex(ValueError, "seconds"):
                 records.checked_design(folder)
+
+    def test_package_integrity(self):
+        with TemporaryDirectory() as name:
+            folder = Path(name)
+            sums = folder / "SHA256SUMS"
+            entries = []
+            for filename in records.PACKAGE_FILES:
+                file = folder / filename
+                file.write_bytes(b"measurement")
+                entries.append(f"{digest(file)}  {filename}\n")
+            with self.assertRaisesRegex(ValueError, "missing SHA256SUMS"):
+                records.verify_package(folder)
+            sums.write_text("".join(entries))
+            records.verify_package(folder)
+            sums.write_text("".join(entries[:-1]))
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                records.verify_package(folder)
+            sums.write_text("".join(entries + entries[:1]))
+            with self.assertRaisesRegex(ValueError, "Unexpected checksum entry"):
+                records.verify_package(folder)
+            sums.write_text("".join(entries))
+            (folder / "diagnostics.csv").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "diagnostics.csv"):
+                records.verify_package(folder)
 
 
 class RecordTests(unittest.TestCase):
@@ -183,6 +207,32 @@ class ContrastTests(unittest.TestCase):
         self.assertAlmostEqual(primary["equal_programs_pp"], 50 / 3)
         self.assertEqual(primary["available_blocks_pp"], 30)
         self.assertIsNone(primary["lower_pp"])
+
+    def test_family_effects_keep_incomplete_and_empty_families(self):
+        rows = []
+        for family, n, delta in [("a", 10, 20), ("a", 10, -10), ("a", 1, 40), ("b", 0, None)]:
+            rows.append(
+                {
+                    "family": family,
+                    "checkpoint": "tests_10",
+                    "paired_seeds": n,
+                    "dfs_pct": 50 if n else None,
+                    "random_pct": 50 if n else None,
+                    "greedy_pct": 50 + delta if n else None,
+                    "random_delta_pp": delta,
+                    "dfs_delta_pp": delta,
+                }
+            )
+        a, b = analyze.family_effects(rows)
+        self.assertEqual(a["complete_inputs"], 2)
+        self.assertEqual(a["available_inputs"], 3)
+        self.assertEqual(a["paired_blocks"], 21)
+        self.assertEqual(a["greedy_pct"], 55)
+        self.assertEqual(a["random_delta_pp"], 5)
+        self.assertAlmostEqual(a["available_random_delta_pp"], 50 / 3)
+        self.assertEqual(b["scheduled_inputs"], 1)
+        self.assertIsNone(b["random_delta_pp"])
+        self.assertIsNone(b["available_random_delta_pp"])
 
     def test_reproducible_family_resampling(self):
         self.assertEqual(analyze.interval([2] * 21), (None, None))

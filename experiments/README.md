@@ -3,20 +3,21 @@
 Run the commands from the study root with Python 3.11 or newer. Use a fresh
 output directory for each run.
 
-## Verify a measured batch
+## Verify the recorded measurements
 
 Read the [fixed-budget protocol](protocol.md) for the population, stopping
-rules and contrasts. To check the recorded tutorial batch without P4Testgen,
-run
+rules and contrasts. From the study root, without installing P4Testgen, run
 
 ```sh
-(cd results/tutorial && sha256sum --check SHA256SUMS)
-python3 -m experiments.analyze results/tutorial --output build/analysis
+python3 -m experiments.analyze results/compiler-* --output build/analysis
+python3 -m experiments.analyze results/tutorial --output build/tutorial
 ```
 
-The verifier reconstructs all 360 assignments. It checks the protocol and
+The compiler batches contain 518 inputs and 15,540 scheduled runs. The
+tutorial batch has 12 inputs and 360 runs. The verifier reads each package's
+`SHA256SUMS` and reconstructs its assignments. It checks the protocol and
 catalog digests, effective seeds, exit states, trace ordering, exact node
-counts and agreement with the run summaries. The package contains run
+counts and agreement with the run summaries. Each package contains run
 records, a compressed coverage trace, settings and warning counts by trial.
 The trial number is local to a batch. The categories in `diagnostics.csv`
 distinguish incomplete parser exception handling, unsupported default action
@@ -27,14 +28,39 @@ overrides, unused declarations and other warnings.
 | `statuses.csv` | Counts of all outcomes by program, strategy and validation issue |
 | `pairs.csv` | Test and node counts for each usable three-strategy block at each checkpoint |
 | `programs.csv` | Matched seed counts, full coverage counts, mean percentages and paired differences |
+| `family_effects.csv` | Scheduled and retained programs, coverage percentages and differences by compiler family |
 | `contrasts.csv` | Greedy minus baseline in percentage points, including sensitivity estimates |
 
 The labels `random_delta_pp` and `dfs_delta_pp` name the subtracted strategy.
-`cap` is the joint endpoint at 1,000 attempts or 60 seconds. The tutorial
-suite contributes one family, so its interval columns are blank. Versions,
-linked inputs and partial compiler cohorts receive no pooled contrasts.
-For the complete compiler analysis, pass all twelve compiler directories
-to the same invocation of `experiments.analyze`.
+`cap` is the joint endpoint at 1,000 attempts or 60 seconds. Each block
+contributes to five checkpoints. Filter to one checkpoint before counting
+programs, seeds or families.
+
+For the primary estimate, average `random_delta_pp` over families with at
+least one complete program at `tests_10`. Empty cells denote unavailable
+estimates. The `available_` columns also use programs with fewer than ten
+usable seed blocks. Programs still receive equal weight within a family.
+The calculations use exact fractions before rounding for export.
+
+All twelve compiler directories are needed for the family table and pooled
+compiler contrasts. The tutorial suite contributes one family, so its
+interval columns are blank. Versions, linked inputs and partial compiler
+cohorts receive no pooled contrasts.
+
+### Expected compiler results
+
+In `contrasts.csv`, the `tests_10` row for `random` retains 470 of 518
+programs from 213 of 240 families. The mean difference is +0.536 percentage
+points. The 2.5th and 97.5th percentiles under family resampling are +0.259
+and +0.865. In `family_effects.csv`, 23 of these families have a positive
+difference, 186 have zero and four have a negative difference.
+
+Each of the 48 excluded programs had the same outcome in all 30 runs.
+There were 21 programs with no coverable nodes, 18 with unsupported
+features, six without a generated test and three with tool errors.
+Even a successful exit can carry warnings. Of the 14,100 retained runs,
+12,390 warned about incomplete parser exception handling. Coverage refers
+to the generator's node counts. The tests were not replayed on a switch.
 
 ## Rerun a measured batch
 
@@ -59,6 +85,28 @@ To create a compact copy of a completed batch, run
 This checks the trial records and warning counts and omits raw diagnostic
 text. The [pilot output guide](#reading-the-pilot-output) describes the
 shared measurements and clock.
+
+### Rerun all compiler batches
+
+Use a fresh directory for the series. The following Bash loop runs each
+batch once and verifies that all scheduled rows were recorded before
+continuing. An outcome summary can return 1 when a program is unsupported.
+
+```bash
+(
+  set -e
+  for batch in compiler-{01..12}; do
+    python3 -m experiments.study --batch "$batch" --output "build/raw/$batch" \
+      || test "$?" -eq 1
+    python3 -m experiments.pack "build/raw/$batch" --output "build/verified/$batch"
+  done
+  python3 -m experiments.analyze build/verified/compiler-* --output build/compiler-reanalysis
+)
+```
+
+If a process fails after emitting one or more tests, the matched prefix
+remains in the trace. A failed process contributes to `statuses.csv` even
+when its prefix is excluded from the coverage estimates.
 
 ## Recompute the archived results
 
