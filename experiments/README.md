@@ -193,6 +193,38 @@ and ten seeds. Keep the seed columns as integers or text when importing CSVs.
   trace ends. `seeds_past_last_event` counts such traces. Check `right_ms`
   before comparing strategies because their time grids differ.
 
+## Check which inputs shipped with the original study
+
+Use the full [Zenodo archive](https://zenodo.org/records/10014918) and
+the [prepared corpus](../benchmarks/README.md#input-selection).
+
+```sh
+python3 -m experiments.overlap build/p4testgen_aec_sigcomm23.zip
+```
+
+`build/overlap.csv` compares every input to all `.p4` files under the
+archived `p4c/testdata/`. The script verifies the sorted list of paths and
+file digests. It checks for identical bytes anywhere in that tree, then for
+an identical [token sequence](../benchmarks/README.md#verify-program-families)
+after removing comments and whitespace. The first matching path is selected
+in lexical order. `same_path` separately records whether the original P4C
+path exists, even when the contents differ.
+
+Expect 7,673 archived files. Of the 518 compiler samples, 439 match by
+bytes and 79 have no match by bytes or tokens. Of these 79, 61 have an
+archived file at the same path and 18 have a new path. None of the 12
+tutorial exercises match. An input can be absent from the path selection
+comparison in Table 6 and still ship with the tool. A match does not
+establish which experiments were run. A changed file can still belong to
+the same program family.
+
+To check how this relates to the fixed-budget analysis, join `overlap.csv`
+to `build/analysis/programs.csv` by `file`. Select `match=absent`,
+`checkpoint=tests_10` and `paired_seeds=10`. This leaves 69 compiler
+inputs in 22 families. Seven of these families also contain usable inputs
+that match the archive. Keep the original family assignments when
+interpreting these counts.
+
 ## Measure the pilot workload
 
 Prepare the [pinned inputs and P4Testgen](../benchmarks/README.md) first.
@@ -222,6 +254,17 @@ python3 -m experiments.pilot --program revision/dash/dash-pipeline-pna-dpdk.p4 \
 This input can exhaust the default address space limit. To check sensitivity
 to that limit, repeat the command with `--memory-mib 3072` and a different
 output directory. Keep both outcomes.
+
+### Estimate the one-hour workload
+
+The [one-hour pilot](resources.md) runs nine serial processes per build,
+each with a deadline of 3,600 seconds and no test count limit. Allow up
+to nine hours plus setup and file processing. A single PTF file can take
+several gigabytes. To release verified files between trials, run
+
+```sh
+python3 -m experiments.resources --discard-ptf --output build/resources
+```
 
 ### Reading the pilot output
 
