@@ -5,11 +5,12 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from benchmarks.check import STRATEGIES, digest
 from benchmarks.families import frozen
 
-from . import analyze, archive_seeds, pack, records, study
+from . import analyze, archive_seeds, extension, pack, records, study
 from .measure import Report
 
 
@@ -125,6 +126,48 @@ class RecordTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trajectory"):
             records.check_trial(self.row, [Report(1, 50, 4, 4), self.events[1]])
 
+    def test_early_timeout_excludes_the_project_seed_block(self):
+        early = self.row | {
+            "status": "timeout",
+            "issue": "partial_last_test",
+            "reports": "3",
+            "exit_code": "-9",
+            "elapsed_ns": "59999999999",
+        }
+        with self.assertRaisesRegex(ValueError, "deadline"):
+            records.check_trial(early, self.events, batch="tutorial")
+        self.assertFalse(records.check_trial(early, self.events, batch="projects"))
+        on_time = early | {"elapsed_ns": "60000000000"}
+        self.assertTrue(records.check_trial(on_time, self.events, batch="projects"))
+
+        settings, order = extension.project_design()
+        settings["p4testgen_sha256"] = "test"
+        jobs = [job for job in order if job["file"] == order[0]["file"]][:6]
+        with (
+            TemporaryDirectory() as name,
+            patch.object(analyze, "checked_design", return_value=(settings, jobs)),
+        ):
+            root = Path(name)
+            with (
+                (root / "runs.csv").open("w", newline="") as runs,
+                (root / "coverage.csv").open("w", newline="") as trace,
+            ):
+                writer = csv.DictWriter(runs, fieldnames=self.row | jobs[0])
+                writer.writeheader()
+                curves = csv.writer(trace)
+                curves.writerow(["trial", *Report._fields])
+                for i, job in enumerate(jobs):
+                    row = early if i == 0 else on_time
+                    writer.writerow(row | job | {"effective_seed": job["seed"] % 2**32})
+                    curves.writerows((job["trial"], *event) for event in self.events)
+            tables = analyze.analyze([root])
+            self.assertEqual(sum(r["runs"] for r in tables["statuses"]), 6)
+            self.assertEqual(len(tables["timing_flags"]), 1)
+            self.assertEqual(tables["timing_flags"][0]["trial"], str(jobs[0]["trial"]))
+            self.assertEqual({r["seed"] for r in tables["pairs"]}, {jobs[3]["seed"]})
+            self.assertEqual(tables["contrasts"][0]["complete_inputs"], 0)
+            self.assertEqual(tables["contrasts"][0]["available_families"], 1)
+
     def test_compressed_trace_and_incomplete_grid(self):
         jobs = [{"trial": 1, "seed": archive_seeds()[0]}]
         with TemporaryDirectory() as name:
@@ -162,6 +205,61 @@ class RecordTests(unittest.TestCase):
                     "other": 2,
                 },
             )
+
+    def test_project_diagnostics_use_fixed_labels(self):
+        with TemporaryDirectory() as name:
+            log = Path(name) / "trial.log"
+            log.write_text(
+                "warning: Concolic constraints for this path are unsatisfiable.\n"
+                "warning: Key TaintedExpression(bit<1>) of table t is tainted.\n"
+                "warning: Path encountered unimplemented feature. Message: local details\n"
+            )
+            self.assertEqual(pack.warnings(log), {"other": 3})
+            self.assertEqual(
+                pack.warnings(log, batch="projects"),
+                {
+                    "unsatisfiable_concolic_constraints": 1,
+                    "tainted_key": 1,
+                    "unimplemented_path": 1,
+                },
+            )
+            for status, message, expected in [
+                ("unsupported", "Unknown or unimplemented extern method: clone3", "extern_clone3"),
+                (
+                    "unsupported",
+                    "Unknown or unimplemented extern method: local_name",
+                    "other_extern",
+                ),
+                ("unsupported", "Unimplemented P4Testgen support: feature", "other_unsupported"),
+                ("tool_error", "[--Werror=type-error] error: bad type", "type_error"),
+                ("tool_error", "[--Werror=not-found] error: missing", "not_found"),
+                ("tool_error", "Internal error: In file: name.cpp", "internal_error"),
+                ("tool_error", "error: local_name", "other_tool_error"),
+                ("memory_error", "bad_alloc", "allocation_error"),
+            ]:
+                with self.subTest(message=message):
+                    log.write_text("warning: unused\n" + message + "\n")
+                    self.assertEqual(pack.failure_diagnostic(log, status), expected)
+                    self.assertIn(expected, records.FAILURE_LABELS[status])
+
+    def test_project_diagnostics_must_match_failure_status_and_order(self):
+        with TemporaryDirectory() as name:
+            root = Path(name)
+            (root / "runs.csv").write_text("trial,status\n1,full\n2,unsupported\n3,tool_error\n")
+            labels = root / "failures.csv"
+            header = "trial,diagnostic\n"
+            labels.write_text(header + "2,extern_clone3\n3,type_error\n")
+            records.verify_failures(root)
+            for rows in [
+                "2,extern_clone3\n",
+                "2,type_error\n3,type_error\n",
+                "1,extern_clone3\n3,type_error\n",
+                "2,extern_clone3\n2,extern_clone3\n3,type_error\n",
+                "2,extern_local_name\n3,type_error\n",
+            ]:
+                labels.write_text(header + rows)
+                with self.subTest(rows=rows), self.assertRaises(ValueError):
+                    records.verify_failures(root)
 
 
 class ContrastTests(unittest.TestCase):
@@ -233,6 +331,32 @@ class ContrastTests(unittest.TestCase):
         self.assertEqual(b["scheduled_inputs"], 1)
         self.assertIsNone(b["random_delta_pp"])
         self.assertIsNone(b["available_random_delta_pp"])
+
+    def test_leave_one_out_weights_families_and_preserves_empty_groups(self):
+        rows = [
+            {
+                "family": family,
+                "checkpoint": "tests_10",
+                "scheduled_inputs": n + 1,
+                "complete_inputs": n,
+                "random_delta_pp": delta,
+                "dfs_delta_pp": Fraction(1, 3) if n else None,
+            }
+            for family, n, delta in [("a", 7, 12), ("b", 1, -2), ("c", 0, None)]
+        ]
+        a, b, c, *dfs = analyze.leave_one_out(rows)
+        self.assertEqual(a["remaining_complete_inputs"], 1)
+        self.assertEqual(a["greedy_minus_baseline_pp"], -2)
+        self.assertEqual(a["shift_pp"], -7)
+        self.assertEqual(b["shift_pp"], 7)
+        self.assertEqual(c["remaining_complete_families"], 2)
+        self.assertEqual(c["greedy_minus_baseline_pp"], 5)
+        self.assertEqual(c["shift_pp"], 0)
+        self.assertEqual([r["greedy_minus_baseline_pp"] for r in dfs], [Fraction(1, 3)] * 3)
+        for subset in (rows[:1], rows[-1:]):
+            empty = next(analyze.leave_one_out(subset))
+            self.assertIsNone(empty["greedy_minus_baseline_pp"])
+            self.assertIsNone(empty["shift_pp"])
 
     def test_version_changes_match_seeds_and_scale_by_each_denominator(self):
         old = {"file": "reference/a.p4", "family": "a", "checkpoint": "tests_10", "total": 3}

@@ -11,15 +11,18 @@ Start from the study root with Git, Python 3.11 or later, the
 the full [SIGCOMM artifact](https://zenodo.org/records/10014918) in `build/`.
 
 ```sh
-python3 -m benchmarks.external build/p4testgen_aec_sigcomm23.zip --fetch
+python3 -m benchmarks.external build/p4testgen_aec_sigcomm23.zip --fetch \
+  --sources build/project-sources
 cmp benchmarks/external.csv build/external/manifest.csv
 ```
 
-`--fetch` downloads missing commits to bare Git repositories under
-`build/projects/<id>`. It does not check out files or run project scripts.
+`--fetch` downloads missing commits to bare Git repositories without
+checking out files or running project scripts. The command above uses
+`build/project-sources/<id>` to keep the cache separate from the default
+measurement directory `build/projects`.
 If a transfer fails, rerun the command to use completed downloads.
-Omit `--fetch` to work offline with the cache. Use `--sources` to select
-another cache or `--output` to create another corpus. The output directory
+Omit `--fetch` and keep the same `--sources` path to work offline.
+Use `--output` to create another corpus. The output directory
 must be new. Once the corpus passes verification, the Git cache is needed
 only for offline reconstruction.
 

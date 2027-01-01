@@ -11,10 +11,11 @@ python3 -m experiments.analyze results/compiler-* --output build/analysis
 for batch in tutorial versions linked; do
   python3 -m experiments.analyze "results/$batch" --output "build/$batch"
 done
+python3 -m experiments.analyze results/projects --output build/project-analysis
 ```
 
-Expect 15,540 compiler runs, 360 tutorial runs, 150 version runs and
-330 runs on related samples. See
+Expect 15,540 compiler runs, 360 tutorial runs, 150 version runs,
+330 related sample runs and 2,940 external project runs. See
 [measurements and analysis](experiments/README.md) for outputs and reruns.
 
 ## Check the generator

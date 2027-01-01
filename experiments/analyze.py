@@ -10,11 +10,12 @@ from fractions import Fraction
 from pathlib import Path
 from statistics import mean, quantiles
 
+from benchmarks import external
 from benchmarks.check import STRATEGIES
 from benchmarks.families import frozen
 
 from . import archive_seeds
-from .records import checked_design, trials
+from .records import checked_design, early_timeout, trials
 from .study import COMPILER_BATCHES, SECONDS, TEST_COUNTS, TIME_LIMIT
 
 DFS, RANDOM, GREEDY = STRATEGIES
@@ -87,7 +88,7 @@ def family_means(rows, key):
 
 
 def family_effects(programs):
-    """Expose the program sets and family means behind the compiler contrasts."""
+    """Expose the program sets and family means behind the contrasts."""
     groups = defaultdict(list)
     for program in programs:
         groups[program["family"], program["checkpoint"]].append(program)
@@ -111,6 +112,30 @@ def family_effects(programs):
             result[key] = mean(p[key] for p in complete) if complete else None
             result["available_" + key] = mean(p[key] for p in available) if available else None
         yield result
+
+
+def leave_one_out(effects):
+    """Remove each scheduled family from the complete-program estimate in turn."""
+    for checkpoint in CHECKPOINTS:
+        rows = [r for r in effects if r["checkpoint"] == checkpoint]
+        complete = [r for r in rows if r["complete_inputs"]]
+        for baseline in ("random", "dfs"):
+            key = baseline + "_delta_pp"
+            full = mean(r[key] for r in complete) if complete else None
+            for omitted in rows:
+                kept = [r for r in complete if r["family"] != omitted["family"]]
+                estimate = mean(r[key] for r in kept) if kept else None
+                yield {
+                    "checkpoint": checkpoint,
+                    "baseline": baseline,
+                    "omitted_family": omitted["family"],
+                    "omitted_scheduled_inputs": omitted["scheduled_inputs"],
+                    "omitted_complete_inputs": omitted["complete_inputs"],
+                    "remaining_complete_inputs": sum(r["complete_inputs"] for r in kept),
+                    "remaining_complete_families": len(kept),
+                    "greedy_minus_baseline_pp": estimate,
+                    "shift_pp": estimate - full if kept else None,
+                }
 
 
 def version_changes(programs, pairs):
@@ -193,11 +218,11 @@ def contrasts(programs):
 
 
 def analyze(folders):
-    catalog = {r["file"]: r["family"] for r in frozen()}
     batches, binaries = set(), set()
     profiles = defaultdict(lambda: defaultdict(dict))
     totals = defaultdict(set)
     statuses = Counter()
+    timing_flags = []
     for folder in folders:
         settings, jobs = checked_design(folder)
         batch = settings["batch"]
@@ -205,10 +230,15 @@ def analyze(folders):
             raise ValueError(f"Repeated batch: {batch}")
         batches.add(batch)
         binaries.add(settings["p4testgen_sha256"])
-        for row, events, usable in trials(folder, jobs):
+        for row, events, usable in trials(folder, jobs, batch=batch):
             name, strategy = row["file"], row["strategy"]
             arms = profiles[name][int(row["seed"])]
             statuses[name, strategy, row["status"], row["issue"]] += 1
+            if early_timeout(row):
+                timing_flags.append(
+                    {key: row[key] for key in ("trial", "file", "seed", "strategy", "elapsed_ns")}
+                    | {"flag": "timeout_before_limit"}
+                )
             if events:
                 totals[name].add(events[0].total)
             if usable:
@@ -218,6 +248,10 @@ def analyze(folders):
     if len(batches) > 1 and not batches.issubset(COMPILER_BATCHES):
         raise ValueError("Report each study population separately")
 
+    projects = batches == {"projects"}
+    all_compilers = batches == set(COMPILER_BATCHES)
+    inputs = external.catalog() if projects else frozen()
+    catalog = {r["file"]: r["family"] for r in inputs}
     pairs, programs = [], []
     for name in sorted(profiles):
         p, e = program_rows(name, catalog[name], profiles[name], totals[name])
@@ -231,10 +265,14 @@ def analyze(folders):
         "programs": programs,
         "pairs": pairs,
     }
-    if batches == {"tutorial"} or batches == set(COMPILER_BATCHES):
+    if projects or all_compilers or batches == {"tutorial"}:
         results["contrasts"] = list(contrasts(programs))
-    if batches == set(COMPILER_BATCHES):
+    if projects or all_compilers:
         results["family_effects"] = list(family_effects(programs))
+    if projects:
+        results["leave_one_out"] = list(leave_one_out(results["family_effects"]))
+        if timing_flags:
+            results["timing_flags"] = timing_flags
     if batches == {"versions"}:
         results["version_changes"] = list(version_changes(programs, pairs))
     return results

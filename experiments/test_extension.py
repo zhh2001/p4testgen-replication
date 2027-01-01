@@ -1,4 +1,6 @@
 import io
+import json
+import shutil
 import unittest
 from collections import Counter
 from contextlib import redirect_stdout
@@ -9,7 +11,7 @@ from tempfile import TemporaryDirectory
 from benchmarks import external
 from benchmarks.check import STRATEGIES
 
-from . import archive_seeds, extension
+from . import archive_seeds, extension, records
 
 
 class ExtensionTests(unittest.TestCase):
@@ -65,3 +67,33 @@ class ExtensionTests(unittest.TestCase):
             self.assertEqual((output / "SHA256SUMS").read_bytes(), expected.read_bytes())
             with self.assertRaises(FileExistsError):
                 extension.export(output)
+
+    def test_project_measurements_require_the_frozen_design(self):
+        with TemporaryDirectory() as name, redirect_stdout(io.StringIO()):
+            root = Path(name)
+            extension.export(root / "plan")
+            schedule = root / "schedule.csv"
+            shutil.copyfile(root / "plan/projects.csv", schedule)
+            settings = root / "settings.json"
+            expected = json.loads((root / "plan/projects.json").read_text())
+            expected["manifest_sha256"] = external.CHECKS["manifest.csv"]
+            settings.write_text(json.dumps(expected))
+            actual, jobs = records.checked_design(root)
+            self.assertEqual(actual, expected)
+            self.assertEqual(len(jobs), 2940)
+            schedule.write_text(schedule.read_text().replace("project/", "other/", 1))
+            with self.assertRaisesRegex(ValueError, "schedule mismatch"):
+                records.checked_design(root)
+            for key in (
+                "study",
+                "protocol_sha256",
+                "manifest_sha256",
+                "projects_sha256",
+                "sources_sha256",
+            ):
+                settings.write_text(json.dumps(expected | {key: "changed"}))
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                    records.checked_design(root)
+            shutil.copyfile(root / "plan/project-probe.json", settings)
+            with self.assertRaisesRegex(ValueError, "project-probe"):
+                records.checked_design(root)

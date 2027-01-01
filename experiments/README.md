@@ -16,6 +16,7 @@ python3 -m experiments.analyze results/compiler-* --output build/analysis
 for batch in tutorial versions linked; do
   python3 -m experiments.analyze "results/$batch" --output "build/$batch"
 done
+python3 -m experiments.analyze results/projects --output build/project-analysis
 ```
 
 | Population | Inputs | Runs | Output directory |
@@ -24,6 +25,7 @@ done
 | Tutorial exercises | 12 | 360 | `build/tutorial` |
 | Historical inputs and revisions | 5 | 150 | `build/versions` |
 | Related samples | 11 | 330 | `build/linked` |
+| External projects | 98 | 2,940 | `build/project-analysis` |
 
 The verifier checks each package against `SHA256SUMS` and reconstructs
 the assignments. It checks the protocol and catalog digests, effective
@@ -39,8 +41,10 @@ overrides, unused declarations and other warnings.
 | `statuses.csv` | Counts of all outcomes by program, strategy and validation issue |
 | `pairs.csv` | Test and node counts for each usable three-strategy block at each checkpoint |
 | `programs.csv` | Matched seed counts, full coverage counts, mean percentages and paired differences |
-| `family_effects.csv` | Scheduled and retained programs, coverage percentages and differences by compiler family |
+| `family_effects.csv` | Program counts, coverage percentages and differences by family for compiler samples or external projects |
 | `contrasts.csv` | Greedy minus baseline in percentage points, including sensitivity estimates |
+| `leave_one_out.csv` | External project estimates after omitting each scheduled family in turn |
+| `timing_flags.csv` | External project timeouts before the measured deadline, written only if present |
 | `version_changes.csv` | Within-program strategy differences at both revisions and the change between them |
 
 The labels `random_delta_pp` and `dfs_delta_pp` name the subtracted strategy.
@@ -54,8 +58,8 @@ estimates. The `available_` columns also use programs with fewer than ten
 usable seed blocks. Programs still receive equal weight within a family.
 The calculations use exact fractions before rounding for export.
 
-All twelve compiler directories are needed for the family table and pooled
-compiler contrasts. The tutorial suite contributes one family, so its
+All twelve compiler directories are needed for the compiler family table
+and pooled contrasts. The tutorial suite contributes one family, so its
 interval columns are blank. Versions, linked inputs and partial compiler
 cohorts receive no pooled contrasts.
 
@@ -113,6 +117,57 @@ Across `versions` and `linked`, 390 of the 450 usable runs reported
 incomplete parser exception handling. Count the trials marked
 `partial_parser_exception_handler` in each package's `diagnostics.csv`.
 
+### Inspect external projects
+
+The [external corpus](../benchmarks/external.md) spans 21 repositories
+in 19 families. Analyze it separately under the [extension protocol](extension.md).
+The interval columns remain blank because fewer than 20 families were
+scheduled. In `family_effects.csv`, families with positive `complete_inputs`
+contribute to the primary estimate. A complete program has ten usable
+three-strategy blocks.
+
+Of 98 programs, 48 from 13 families have all ten blocks. The other 50
+have none, so using all available blocks gives the same means. Across
+all 30 runs per excluded program, 42 programs encountered unsupported
+features, six produced tool errors, one had no coverable nodes and one
+timed out without a test. The largest family, `p37`, contributes none
+of its 35 programs. Of its 1,050 runs, 998 report an unsupported `clone3`
+method, 22 report `recirculate` and 30 report a missing declaration.
+
+Join `results/projects/failures.csv` to `runs.csv` by `trial` to inspect
+the failures. Each `unsupported` row identifies the first named unknown
+or unimplemented external method when available. The four named labels
+cover `clone3`, `mark_to_drop`, `recirculate` and `truncate`. Other methods
+map to `other_extern`. Tool errors use the first error message to distinguish
+type, lookup and internal errors. Unclassified messages retain the broader
+category. Memory errors carry `allocation_error`. These descriptive labels
+are assigned during packaging and have no effect on eligibility.
+The project package also distinguishes warnings about unsatisfiable
+concolic constraints, tainted table keys and unimplemented features on
+individual paths in `diagnostics.csv`. Counts refer to warning messages.
+
+In `leave_one_out.csv`, filter by `checkpoint` and `baseline`. Each row
+gives the equally weighted mean of the remaining family differences.
+`shift_pp` subtracts the original mean from this estimate. Omitting a
+family with no complete programs leaves the mean unchanged. If a timeout
+occurs before 60 measured seconds, its trial appears in `timing_flags.csv`.
+The entire seed block is then excluded at all checkpoints. The original
+outcome and any matched reports remain in the package.
+
+At `tests_10`, greedy search exceeds random backtracking by 3.182 percentage
+points with equal family weights and 6.580 with equal program weights.
+Nine families favor greedy search, three tie and one favors random
+backtracking. Dropping one of the 13 represented families gives estimates
+from +0.530 to +9.419 points.
+
+At `cap`, the family mean is −4.798 points. Omitting `p55` changes it
+to +0.774. Inspect the ten `cap` rows for `project/p55/basic.p4` in
+`pairs.csv` alongside `statuses.csv`. Both strategies timed out on every seed. Greedy search
+produced one complete test covering 16 of 265 nodes each time. Random
+backtracking reached 252 or more nodes on eight seeds and 17 on two.
+The test checkpoints limit how many completed tests count. The number
+actually available can be smaller, even at `tests_10`.
+
 ## Rerun a measured batch
 
 Use the [generator setup](../benchmarks/README.md) and Linux `prlimit`.
@@ -158,6 +213,22 @@ continuing. An outcome summary can return 1 when a program is unsupported.
 If a process fails after emitting one or more tests, the matched prefix
 remains in the trace. A failed process contributes to `statuses.csv` even
 when its prefix is excluded from the coverage estimates.
+
+### Rerun the external projects
+
+Prepare the [external inputs](../benchmarks/external.md) and check the
+[assignment](extension.md#reconstruct-the-assignment) first. The following
+commands use separate directories for the raw runs, package and analysis.
+
+```sh
+python3 -m experiments.extension projects --output build/raw/projects
+python3 -m experiments.pack build/raw/projects --output build/verified/projects
+python3 -m experiments.analyze build/verified/projects --output build/project-reanalysis
+```
+
+After a nonzero runner exit, check for the outcome summary and all 2,940
+rows before packaging. Keep the 294 compatibility probes separate. The
+verifier rejects probe output and mixed populations.
 
 ## Recompute the archived results
 

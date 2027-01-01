@@ -1,0 +1,17 @@
+{
+  "study": "extension-v1",
+  "batch": "projects",
+  "order_seed": "extension-v1/projects",
+  "max_tests": 1000,
+  "seconds": 60,
+  "address_space_mib": 3072,
+  "protocol_sha256": "9381811bb25399dc60bb01b2693cc42aad8bfe5be9076f3c7014d765b562962e",
+  "projects_sha256": "f711cebe5ad9c3483d1b8d8a9b9b6d27819c00298484ef81855158d204b61069",
+  "sources_sha256": "1f8d934d060f7da5b74fb2f850b0d3b4783fd74f72cdbc8c28ed13b3ce87d7f9",
+  "manifest_sha256": "0d48bcb5da18567f17c997862ae47cd82ac74e3a71a6e6b0e0443a6b7badb9b9",
+  "p4testgen_sha256": "bdb641fcecafb31ec29f5b2bf7ba871b5d8f522b8e7de269de5b5cc97cad7084",
+  "python": "3.12.3",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-13500H",
+  "memory": "8130756 kB"
+}

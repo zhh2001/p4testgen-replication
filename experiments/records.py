@@ -4,60 +4,108 @@ import csv
 import gzip
 import json
 
-from benchmarks import families
+from benchmarks import external, families
 from benchmarks.check import digest
 
+from .extension import project_design
 from .measure import Report
 from .study import TEST_LIMIT, TIME_LIMIT, batches, design
 
 USABLE = {"full", "test_limit", "stopped", "timeout"}
 OTHER = {"no_nodes", "no_test", "invalid_output", "tool_error", "memory_error", "unsupported"}
 PACKAGE_FILES = ("coverage.csv.gz", "diagnostics.csv", "runs.csv", "settings.json")
+FAILURE_LABELS = {
+    "unsupported": {
+        "extern_clone3",
+        "extern_mark_to_drop",
+        "extern_recirculate",
+        "extern_truncate",
+        "other_extern",
+        "other_unsupported",
+    },
+    "tool_error": {"type_error", "not_found", "internal_error", "other_tool_error"},
+    "memory_error": {"allocation_error"},
+}
 
 
-def verify_package(folder):
-    """Check the four exported files. Local runs have no checksum manifest."""
+def verify_failures(folder):
+    """Require one diagnostic label per failed generator process in trial order."""
+    with (
+        (folder / "runs.csv").open(newline="") as runs,
+        (folder / "failures.csv").open(newline="") as labels,
+    ):
+        failed = (r for r in csv.DictReader(runs) if r["status"] in FAILURE_LABELS)
+        reader = csv.reader(labels)
+        if next(reader, None) != ["trial", "diagnostic"]:
+            raise ValueError("Unexpected failure header")
+        for run, (trial, label) in zip(failed, reader, strict=True):
+            if trial != run["trial"] or label not in FAILURE_LABELS[run["status"]]:
+                raise ValueError(f"Unexpected failure diagnostic at trial {trial}")
+
+
+def verify_package(folder, *, batch=None):
+    """Check the exported files. Local runs have no checksum manifest."""
     sums = folder / "SHA256SUMS"
     if not sums.exists():
         if (folder / "coverage.csv.gz").exists():
             raise ValueError(f"{folder}: missing SHA256SUMS for compressed measurements")
         return
+    files = (*PACKAGE_FILES, "failures.csv") if batch == "projects" else PACKAGE_FILES
     expected = {}
     for line in sums.read_text().splitlines():
         checksum, name = line.split()
-        if name not in PACKAGE_FILES or name in expected:
+        if name not in files or name in expected:
             raise ValueError(f"Unexpected checksum entry: {name}")
         expected[name] = checksum
-    for name in PACKAGE_FILES:
+    for name in files:
         if name not in expected or digest(folder / name) != expected[name]:
             raise ValueError(f"{folder}: missing or incorrect checksum for {name}")
+    if batch == "projects":
+        verify_failures(folder)
 
 
 def checked_design(folder):
-    verify_package(folder)
     settings = json.loads((folder / "settings.json").read_text())
     batch = settings["batch"]
-    programs = batches(families.frozen())[batch]
-    expected, jobs = design(batch, programs)
-    checksums = families.CATALOG.with_name("checksums.sha256")
-    pinned = {
-        name: sha for sha, name in (line.split() for line in checksums.read_text().splitlines())
-    }
-    expected["manifest_sha256"] = pinned["manifest.csv"]
+    verify_package(folder, batch=batch)
+    if batch == "projects":
+        expected, jobs = project_design()
+        if expected["projects_sha256"] != external.ROSTER_SHA256:
+            raise ValueError("Project roster checksum mismatch")
+        expected["manifest_sha256"] = external.CHECKS["manifest.csv"]
+    else:
+        groups = batches(families.frozen())
+        if batch not in groups:
+            raise ValueError(f"Not a fixed-budget measurement batch: {batch}")
+        expected, jobs = design(batch, groups[batch])
+        checksums = families.CATALOG.with_name("checksums.sha256")
+        pinned = {
+            name: sha for sha, name in (line.split() for line in checksums.read_text().splitlines())
+        }
+        expected["manifest_sha256"] = pinned["manifest.csv"]
     for key, value in expected.items():
         if settings.get(key) != value:
             raise ValueError(f"{folder}: unexpected {key}")
+    if not (folder / "coverage.csv.gz").exists():
+        with (folder / "schedule.csv").open(newline="") as stream:
+            for job, row in zip(jobs, csv.DictReader(stream), strict=True):
+                if row != {key: str(value) for key, value in job.items()}:
+                    raise ValueError(f"{folder}: schedule mismatch at trial {job['trial']}")
     return settings, jobs
 
 
-def check_trial(row, events):
+def early_timeout(row):
+    return row["status"] == "timeout" and int(row["elapsed_ns"]) < TIME_LIMIT * 10**9
+
+
+def check_trial(row, events, *, batch=None):
     """Distinguish measured failures from inconsistencies introduced after recording."""
     status, issue = row["status"], row["issue"]
     code = int(row["exit_code"])
     elapsed = int(row["elapsed_ns"])
     if status not in USABLE | OTHER or elapsed <= 0 or int(row["peak_rss_kib"]) < 0:
         raise ValueError("Invalid status or process measurement")
-    if status == "timeout" and (code != -9 or elapsed < TIME_LIMIT * 10**9):
+    if status == "timeout" and (code != -9 or (batch != "projects" and early_timeout(row))):
         raise ValueError("Inconsistent deadline or exit code")
     if status in {"full", "stopped", "test_limit", "no_nodes", "no_test"} and code:
         raise ValueError("Unexpected nonzero exit")
@@ -100,10 +148,10 @@ def check_trial(row, events):
             expected = "full" if total else "no_nodes"
         if status != expected:
             raise ValueError("Inconsistent terminal status")
-    return status in USABLE and total > 0
+    return status in USABLE and total > 0 and not early_timeout(row)
 
 
-def trials(folder, jobs):
+def trials(folder, jobs, *, batch=None):
     """Stream one trace at a time, in the order fixed before execution."""
     plain = folder / "coverage.csv"
     packed = folder / "coverage.csv.gz"
@@ -129,7 +177,7 @@ def trials(folder, jobs):
                     raise ValueError(f"Missing or misassigned event at trial {row['trial']}")
                 events.append(Report(*map(int, raw[1:])))
             try:
-                usable = check_trial(row, events)
+                usable = check_trial(row, events, batch=batch)
             except ValueError as exc:
                 raise ValueError(f"Trial {job['trial']}: {exc}") from exc
             yield row, events, usable
