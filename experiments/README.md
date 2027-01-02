@@ -3,6 +3,9 @@
 Run the commands from the study root with Python 3.11 or newer. Use a fresh
 output directory for each run.
 
+For the original path selection results, see the [Table 6 comparison](table6.md)
+and the [one-hour protocol for the three public programs](hour.md).
+
 The [extension protocol](extension.md) gives separate schedules for
 external projects and the [DASH address space comparison](memory.md).
 Use the latter guide to verify the 40 runs with no test count limit.
@@ -241,6 +244,7 @@ neither a compiler nor access to Tofino.
 
 ```sh
 python3 -m experiments.archive build/p4testgen_aec_sigcomm23.zip
+python3 -m experiments.table6
 ```
 
 Expect 120 runs and 2,617,051 trace rows in four programs, three strategies
@@ -267,6 +271,10 @@ and ten seeds. Keep the seed columns as integers or text when importing CSVs.
   value at the right edge. It holds the final observation constant after a
   trace ends. `seeds_past_last_event` counts such traces. Check `right_ms`
   before comparing strategies because their time grids differ.
+
+The second command produces 12 cells, eight comparisons and 90 local
+short-budget records in `build/table6/`. See the [field guide](table6.md)
+for how to distinguish the reported numbers from the new measurements.
 
 ## Check which inputs shipped with the original study
 
