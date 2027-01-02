@@ -4,7 +4,8 @@ Run the commands from the study root with Python 3.11 or newer. Use a fresh
 output directory for each run.
 
 The [extension protocol](extension.md) gives separate schedules for
-external projects and the DASH address space comparison.
+external projects and the [DASH address space comparison](memory.md).
+Use the latter guide to verify the 40 runs with no test count limit.
 
 ## Verify the recorded measurements
 

@@ -1,0 +1,5 @@
+{
+  "limit_bytes": "max",
+  "oom": 0,
+  "oom_kill": 0
+}

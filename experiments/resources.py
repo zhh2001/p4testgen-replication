@@ -115,6 +115,8 @@ def run_trial(corpus, folder, job, cmd, seconds):
         "covered": events[-1].covered if events else None,
         "total": events[-1].total if events else None,
     }
+    if "profile" in job:
+        row["allocation_diagnostic"] = int(log.memory_error)
     return row, events
 
 
@@ -130,15 +132,8 @@ def disposable_ptf(folder, row):
     return None
 
 
-def run(corpus, binary, headers, output, seconds, memory_mib, discard_ptf=False):
-    inputs = {row["file"]: row for row in verified_inputs(corpus)}
-    jobs = schedule()
-    settings = {
-        "study": "resource-pilot",
-        "max_tests": 0,
-        "seconds": seconds,
-        "address_space_mib": memory_mib,
-        "discard_ptf": discard_ptf,
+def environment(corpus, binary, headers):
+    return {
         "p4testgen_sha256": digest(binary),
         "header_sha256": {name: digest(headers / name) for name in HEADERS},
         "manifest_sha256": digest(corpus / "manifest.csv"),
@@ -147,6 +142,25 @@ def run(corpus, binary, headers, output, seconds, memory_mib, discard_ptf=False)
         "cpu": machine_field("/proc/cpuinfo", "model name"),
         "memory": machine_field("/proc/meminfo", "MemTotal"),
     }
+
+
+def run(corpus, binary, headers, output, seconds, memory_mib, discard_ptf=False):
+    inputs = {row["file"]: row for row in verified_inputs(corpus)}
+    settings = {
+        "study": "resource-pilot",
+        "max_tests": 0,
+        "seconds": seconds,
+        "address_space_mib": memory_mib,
+        "discard_ptf": discard_ptf,
+        **environment(corpus, binary, headers),
+    }
+    return run_series(corpus, binary, headers, output, inputs, schedule(), settings)
+
+
+def run_series(corpus, binary, headers, output, inputs, jobs, settings):
+    """Write the assignment first and retain the matched trace of every process."""
+    seconds = settings["seconds"]
+    discard_ptf = settings["discard_ptf"]
     output.mkdir(parents=True)
     (output / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
     with (output / "schedule.csv").open("w", newline="") as stream:
@@ -165,6 +179,7 @@ def run(corpus, binary, headers, output, seconds, memory_mib, discard_ptf=False)
         for job in jobs:
             number, name = job["trial"], job["file"]
             folder = output / str(number)
+            memory_mib = job.get("address_space_mib") or settings["address_space_mib"]
             cmd = command(binary, inputs[name], job, headers, folder, memory_mib)
             row, events = run_trial(corpus, folder, job, cmd, seconds)
             early = row["status"] == "timeout" and row["elapsed_ns"] < seconds * 10**9

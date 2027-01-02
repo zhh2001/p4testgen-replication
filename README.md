@@ -12,10 +12,12 @@ for batch in tutorial versions linked; do
   python3 -m experiments.analyze "results/$batch" --output "build/$batch"
 done
 python3 -m experiments.analyze results/projects --output build/project-analysis
+python3 -m experiments.memory_results analyze results/memory-* --output build/memory
 ```
 
 Expect 15,540 compiler runs, 360 tutorial runs, 150 version runs,
-330 related sample runs and 2,940 external project runs. See
+330 related sample runs and 2,940 external project runs. The separate
+[DASH address space study](experiments/memory.md) has 20 pairs. See
 [measurements and analysis](experiments/README.md) for outputs and reruns.
 
 ## Check the generator

@@ -1,0 +1,29 @@
+{
+  "study": "extension-v1",
+  "profile": "artifact",
+  "order_seed": "extension-v1/memory/artifact",
+  "protocol_sha256": "9381811bb25399dc60bb01b2693cc42aad8bfe5be9076f3c7014d765b562962e",
+  "program_sha256": "88362b34fb592972f87b842fb87dabf65416ea680ef5779866020dc1bafc3db3",
+  "max_tests": 0,
+  "seconds": 600,
+  "discard_ptf": true,
+  "system": "Linux",
+  "machine": "x86_64",
+  "swap": "2097152 kB",
+  "cgroup_before": {
+    "limit_bytes": "max",
+    "oom": 0,
+    "oom_kill": 0
+  },
+  "p4testgen_sha256": "a6f41d3e5135170ecf8019522cd6b951d29fb4aa969d82a26e77ea1cb2f6560e",
+  "header_sha256": {
+    "core.p4": "018966c13f0d09bb50cba850c793d1e2add1413e623fbdf61d435b616513ee4b",
+    "v1model.p4": "2a368745b075c6abb94b5307773c8ef0cc51be79dceb99e3c939de6b599c7630",
+    "pna.p4": "d902fbda8dbcfac094ae98853b6268f1d8d81c2f05637668ad1413343a65ae41"
+  },
+  "manifest_sha256": "e4e626fe14dd291078e97689b3c9244c4d9750ed8858b6b0642f9a0514a04768",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "python": "3.14.4",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-13500H",
+  "memory": "8130756 kB"
+}
