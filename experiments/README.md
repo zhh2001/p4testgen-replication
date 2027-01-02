@@ -173,6 +173,35 @@ backtracking reached 252 or more nodes on eight seeds and 17 on two.
 The test checkpoints limit how many completed tests count. The number
 actually available can be smaller, even at `tests_10`.
 
+### Trace differences across test budgets
+
+To see how often a change in the mean reflects a change of direction
+within a family, run this descriptive follow-up on the recorded packages.
+
+```sh
+python3 -m experiments.budget_changes
+```
+
+The command verifies the compiler and external project runs separately.
+Both tables under `build/budget-changes/` use the same complete programs as
+the primary analysis. They summarize existing traces at several cutoffs.
+
+* `availability.csv` splits runs by whether they supplied 10 or 100 tests
+  and whether coverage at that checkpoint was full. A run can finish
+  with full coverage before reaching the requested number of tests.
+* `transitions.csv` compares the first ten tests with the first hundred
+  and with the joint cap. Directions refer to greedy coverage relative
+  to each baseline, before rounding. For each cohort, unit, baseline and
+  destination, the nine counts sum to the number of units. Each cell's
+  `contribution_pp` sums its units' changes in the coverage difference
+  and divides by the total number of units across all nine cells.
+  Their sum gives the change in the mean, up to display precision.
+
+Of 13 represented external families, nine favor greedy over random
+at ten tests. By the joint cap, four of those nine still favor greedy,
+four tie and one favors random. Among compiler families, 22 of the
+23 initial advantages become ties.
+
 ## Rerun a measured batch
 
 Use the [generator setup](../benchmarks/README.md) and Linux `prlimit`.
