@@ -5,6 +5,7 @@ output directory for each run.
 
 For the original path selection results, see the [Table 6 comparison](table6.md)
 and the [one-hour protocol for the three public programs](hour.md).
+The [execution guide](hour_run.md) covers preflight, recovery and analysis.
 
 The [extension protocol](extension.md) gives separate schedules for
 external projects and the [DASH address space comparison](memory.md).
